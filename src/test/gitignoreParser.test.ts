@@ -4,21 +4,11 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { buildExcludeGlobs, parseGitignore, parsePattern, patternToFileGlobs } from '../gitignoreParser';
+import { keepVisibleToExceptions, parsePattern, patternToFileGlobs } from '../gitignoreParser';
 
 function tempDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'gitignored-'));
 }
-
-test('parseGitignore converts patterns and skips comments, blanks and negations', () => {
-  const dir = tempDir();
-  fs.writeFileSync(path.join(dir, '.gitignore'), '# c\r\n\r\nnode_modules/\r\n/dist\r\n*.log\r\nfoo/bar\r\n**/tmp\r\n!keep.log\r\n/\r\n');
-  assert.deepEqual(parseGitignore(dir), ['**/node_modules', 'dist', '**/*.log', 'foo/bar', '**/tmp']);
-});
-
-test('parseGitignore returns nothing without a .gitignore', () => {
-  assert.deepEqual(parseGitignore(tempDir()), []);
-});
 
 test('file globs select the same files as Git', () => {
   const dir = tempDir();
@@ -37,23 +27,9 @@ test('file globs select the same files as Git', () => {
   }
 });
 
-test('keepVisible drops rules it fully covers', () => {
-  assert.deepEqual(buildExcludeGlobs(['**/.env', '**/dist'], ['.env']), ['**/dist', '!**/.env']);
-  assert.deepEqual(buildExcludeGlobs(['**/.env.local', '.env', 'config/.env', '**/dist'], ['.env*']), ['**/dist', '!**/.env*']);
-  assert.deepEqual(buildExcludeGlobs(['config/a.json', '**/dist'], ['config/']), ['**/dist', '!**/config']);
-});
-
-test('keepVisible does not drop broader or unrelated rules', () => {
-  assert.deepEqual(buildExcludeGlobs(['**/.env*'], ['.env']), ['**/.env*', '!**/.env']);
-  assert.deepEqual(buildExcludeGlobs(['**/.env'], ['/.env']), ['**/.env', '!.env']);
-  assert.deepEqual(buildExcludeGlobs(['**/xenv'], ['.env']), ['**/xenv', '!**/.env']);
-});
-
-test('keepVisible tolerates blank, comment and malformed entries', () => {
-  assert.deepEqual(buildExcludeGlobs(['**/a'], ['', '# x', '/']), ['**/a']);
-  assert.deepEqual(buildExcludeGlobs(['**/a'], ['[z-a]']), ['**/a', '!**/[z-a]']);
-});
-
-test('no exceptions are added when nothing is hidden', () => {
-  assert.deepEqual(buildExcludeGlobs([], ['.env']), []);
+test('keepVisible becomes exceptions, ignoring blanks, comments and duplicates', () => {
+  assert.deepEqual(
+    keepVisibleToExceptions(['.env', '!.env', '/local.json', 'config/dev/', '', '# x', '/']),
+    ['!**/.env', '!local.json', '!config/dev']
+  );
 });

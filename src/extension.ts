@@ -1,13 +1,8 @@
 import * as vscode from 'vscode';
-import { isHidden, setHidden, reconcileExcludesOnStartup } from './toggleManager';
+import { isHidden, setHidden, removeLegacyWorkspaceSettings } from './toggleManager';
 import { updateGitignoreDecorations, createGitignoreHover, countCache } from './patternDecorator';
 
 export function activate(context: vscode.ExtensionContext) {
-  reconcileExcludesOnStartup(context);
-
-  const currentlyHidden = isHidden();
-  vscode.commands.executeCommand('setContext', 'gitignoreToggle.hidden', currentlyHidden);
-
   // --- Decorations & hover ---
   const gitignoreLineDecoration = vscode.window.createTextEditorDecorationType({
     after: { color: new vscode.ThemeColor('editorCodeLens.foreground'), fontStyle: 'italic', margin: '0 0 0 3em' },
@@ -25,7 +20,9 @@ export function activate(context: vscode.ExtensionContext) {
   statusBar.command = 'gitignoreToggle.toggle';
   context.subscriptions.push(statusBar);
 
-  function updateStatusBar(hidden: boolean) {
+  function refreshState() {
+    const hidden = isHidden();
+    vscode.commands.executeCommand('setContext', 'gitignoreToggle.hidden', hidden);
     if (hidden) {
       statusBar.text            = '$(eye-closed) .gitignore: hidden';
       statusBar.tooltip         = 'gitignored files are hidden — click to show';
@@ -37,25 +34,30 @@ export function activate(context: vscode.ExtensionContext) {
     }
   }
 
-  updateStatusBar(currentlyHidden);
+  refreshState();
   statusBar.show();
 
   // --- Commands ---
   context.subscriptions.push(
-    vscode.commands.registerCommand('gitignoreToggle.hide', async () => {
-      await setHidden(true, context);
-      updateStatusBar(isHidden());
-    }),
-    vscode.commands.registerCommand('gitignoreToggle.show', async () => {
-      await setHidden(false, context);
-      updateStatusBar(isHidden());
-    }),
-    vscode.commands.registerCommand('gitignoreToggle.toggle', async () => {
-      const next = !isHidden();
-      await setHidden(next, context);
-      updateStatusBar(isHidden());
+    vscode.commands.registerCommand('gitignoreToggle.hide', () => setHidden(true, context)),
+    vscode.commands.registerCommand('gitignoreToggle.show', () => setHidden(false, context)),
+    vscode.commands.registerCommand('gitignoreToggle.toggle', () => setHidden(!isHidden(), context)),
+    // Also fires when another window or the settings editor changes the value.
+    vscode.workspace.onDidChangeConfiguration(event => {
+      if (event.affectsConfiguration('explorer.excludeGitIgnore')) { refreshState(); }
+      if (event.affectsConfiguration('gitignoreToggle.keepVisible') && isHidden()) { setHidden(true, context); }
     })
   );
+
+  removeLegacyWorkspaceSettings(context).then(async wasHidden => {
+    if (!wasHidden || isHidden()) { return; }
+    const hide = 'Hide in all projects';
+    const choice = await vscode.window.showInformationMessage(
+      '.gitignored now uses your personal settings, so it no longer edits project files. The toggle applies to all projects.',
+      hide
+    );
+    if (choice === hide) { await setHidden(true, context); }
+  });
 
   // --- Decoration scheduling ---
   const scheduleUpdate = (() => {
@@ -81,16 +83,11 @@ export function activate(context: vscode.ExtensionContext) {
 
   // --- .gitignore watcher ---
   const watcher = vscode.workspace.createFileSystemWatcher('**/.gitignore');
-  const reapply = () => { countCache.clear(); if (isHidden()) { setHidden(true, context); } };
-  watcher.onDidChange(reapply);
-  watcher.onDidCreate(reapply);
-  watcher.onDidDelete(reapply);
-  context.subscriptions.push(
-    watcher,
-    vscode.workspace.onDidChangeConfiguration(event => {
-      if (event.affectsConfiguration('gitignoreToggle.keepVisible') && isHidden()) { setHidden(true, context); }
-    })
-  );
+  const clearCounts = () => countCache.clear();
+  watcher.onDidChange(clearCounts);
+  watcher.onDidCreate(clearCounts);
+  watcher.onDidDelete(clearCounts);
+  context.subscriptions.push(watcher);
 }
 
 export function deactivate() {}

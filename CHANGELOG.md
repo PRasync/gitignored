@@ -2,12 +2,15 @@
 
 ## Unreleased
 
+### Changed
+- The toggle now uses VS Code's `explorer.excludeGitIgnore` in your user settings. It no longer creates or edits `.vscode/settings.json`, and it applies to all projects
+- Old entries are removed from `.vscode/settings.json` the first time each project is opened
+- `gitignoreToggle.hidden` is deprecated
+
 ### New Features
 - `gitignoreToggle.keepVisible` setting to keep chosen files, like `.env`, visible (#2)
 
 ### Bug Fixes
-- Stop copying user-level and default `files.exclude` entries into workspace settings
-- Stop removing your own `files.exclude` entries when they match a `.gitignore` rule
 - Match patterns with a middle slash, like `foo/bar`, from the `.gitignore` folder only, as Git does
 - Keep match counts correct while files are hidden, and in nested `.gitignore` files
 - Keep the status bar correct when saving settings fails

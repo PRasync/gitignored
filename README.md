@@ -12,11 +12,13 @@ A minimal VS Code extension that adds a single button to the Explorer toolbar to
 | Status bar item (bottom-left) | Toggle visibility |
 | Command Palette: `Toggle .gitignore'd Files` | Toggle visibility |
 
-The state is saved per-workspace in `.vscode/settings.json` and restored automatically on next open.
+The state is saved in your user settings, so it applies to all projects. Your project's `.vscode/settings.json` is not used.
 
 ## How it works
 
-When **hidden**, the extension reads your root `.gitignore`, converts each pattern to a VS Code glob, and injects them into `files.exclude` in your workspace settings. When **visible**, it removes only the globs it injected — your own `files.exclude` entries are never touched.
+The toggle switches VS Code's built-in `explorer.excludeGitIgnore` setting on or off in your **user settings**. VS Code then reads your `.gitignore` files itself.
+
+Upgrading from 1.1.0 or older? The extension removes its old entries from `.vscode/settings.json` the first time you open each project.
 
 The status bar shows the current state at a glance:
 
@@ -24,8 +26,6 @@ The status bar shows the current state at a glance:
 
 - `$(eye) .gitignore: visible` — gitignored files are shown (default)
 - `$(eye-closed) .gitignore: hidden` — gitignored files are excluded from the Explorer
-
-If `.gitignore` is modified while files are hidden, the exclude list updates automatically.
 
 ### Keep some files visible
 
@@ -35,9 +35,7 @@ Some ignored files, like `.env`, are still useful day to day. List them in `giti
 "gitignoreToggle.keepVisible": [".env", ".env.*"]
 ```
 
-They stay in the Explorer while everything else is hidden.
-
-If a broader rule such as `.env*` or `config/` hides the file, your VS Code must support `!` exceptions in `files.exclude`. Older versions keep that file hidden.
+They stay in the Explorer while everything else is hidden. This adds `!` exceptions to `files.exclude` in your user settings, and needs a recent VS Code version that supports them. Older versions keep these files hidden.
 
 ### Hover Tooltips
 
@@ -55,15 +53,15 @@ Hover over any line in your `.gitignore` file to see which files match that patt
 
 ## Known Limitations
 
-- Negation patterns (`!pattern`) in `.gitignore` are not supported — VS Code's `files.exclude` has no way to express them
-- Only reads the root `.gitignore`; nested `.gitignore` files in subdirectories are not picked up
+- The toggle applies to all projects, not one at a time
+- If a project sets `explorer.excludeGitIgnore` in its own settings, that value wins over the toggle
 
 ### Why .gitignored?
  
 - **One-click toggle** — a dedicated toolbar button right in the Explorer, no menu-diving needed.
 - **Status bar feedback** — always know the current state at a glance.
-- **Safe settings management** — injects and removes only its own globs; your existing `files.exclude` entries are never touched.
-- **Auto-updates** — change your `.gitignore` while files are hidden, and the exclude list refreshes automatically.
+- **Clean project files** — uses your user settings, so nothing shows up in Git. Your own `files.exclude` entries are never touched.
+- **Auto-updates** — change your `.gitignore` while files are hidden, and the Explorer refreshes automatically.
 - **Lightweight** — no dependencies, no configuration required, works out of the box.
 
 
@@ -80,14 +78,14 @@ VS Code introduced the `explorer.excludeGitIgnore` setting in v1.68 (May 2022). 
 | Feature | **.gitignored** (this) | **Hide Gitignored** (npxms) | **Toggle Exclude Git Ignore** (earshinov) | **Explorer .gitignore Toggle** (timgthomas) | **Hide Git Ignored** (chrisbibby) | **GitIgnore Visual** (gdrenteria) |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **Marketplace Installs** | 9 (new) | ~45,000 | ~360 | ~810 | — | new (Jan 2026) |
-| **Approach** | `files.exclude` injection | `files.exclude` injection | Toggles built-in `explorer.excludeGitIgnore` | Toggles built-in `explorer.excludeGitIgnore` | Toggles built-in `explorer.excludeGitIgnore` | Visual badges only (no hiding) |
+| **Approach** | Toggles built-in `explorer.excludeGitIgnore` | `files.exclude` injection | Toggles built-in `explorer.excludeGitIgnore` | Toggles built-in `explorer.excludeGitIgnore` | Toggles built-in `explorer.excludeGitIgnore` | Visual badges only (no hiding) |
 | **Explorer Toolbar Button** | ✅ | ❌ | ❌ | ❌ | ✅ | ❌ |
 | **Status Bar Indicator** | ✅ | ❌ | ❌ | ❌ | ✅ | ❌ |
 | **Command Palette** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **Keyboard Shortcut** | — | — | ✅ (Ctrl+Alt+E) | — | — | — |
-| **Auto-refresh on `.gitignore` change** | ✅ | ❌ | N/A (built-in) | N/A (built-in) | N/A (built-in) | ✅ (manual refresh) |
+| **Auto-refresh on `.gitignore` change** | ✅ (built-in) | ❌ | N/A (built-in) | N/A (built-in) | N/A (built-in) | ✅ (manual refresh) |
 | **Preserves user `files.exclude`** | ✅ | ✅ | N/A | N/A | N/A | N/A |
-| **Scope** | Workspace | Workspace | Global (user settings) | Workspace | Workspace | Workspace |
+| **Scope** | Global (user settings) | Workspace | Global (user settings) | Workspace | Workspace | Workspace |
 | **Shows _which_ rule matched** | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ (hover tooltip) |
 | **Actively Maintained** | ✅ | ⚠️ (limited) | ✅ | ⚠️ (minimal) | ⚠️ (minimal) | ✅ |
 

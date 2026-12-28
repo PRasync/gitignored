@@ -73,7 +73,8 @@
         "gitignoreToggle.hidden": {
           "type": "boolean",
           "default": false,
-          "description": "Whether .gitignore'd files are currently hidden in Explorer"
+          "description": "Whether .gitignore'd files are currently hidden in Explorer",
+          "deprecationMessage": "No longer used. The toggle now changes explorer.excludeGitIgnore in your user settings."
         },
         "gitignoreToggle.keepVisible": {
           "type": "array",
@@ -81,6 +82,7 @@
             "type": "string"
           },
           "default": [],
+          "scope": "application",
           "markdownDescription": "Files to keep visible while .gitignore'd files are hidden. Uses `.gitignore` syntax, for example `.env` or `.env.*`."
         }
       }

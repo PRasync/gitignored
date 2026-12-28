@@ -1,23 +1,18 @@
 import * as assert from 'node:assert/strict';
-import * as fs from 'node:fs';
 import Module = require('node:module');
-import * as os from 'node:os';
-import * as path from 'node:path';
 import { beforeEach, test } from 'node:test';
 import type { ExtensionContext } from 'vscode';
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gitignored-'));
 let user: Record<string, unknown>;
 let workspace: Record<string, unknown>;
 let state: Record<string, unknown>;
+let warnings: string[];
 
 // Minimal stand-in for the settings parts of the VS Code API.
 const vscodeStub = {
-  ConfigurationTarget: { Workspace: 2 },
-  window: { showWarningMessage() {}, showErrorMessage(message: string) { throw new Error(message); } },
-  commands: { async executeCommand() {} },
+  ConfigurationTarget: { Global: 1, Workspace: 2 },
+  window: { showWarningMessage(message: string) { warnings.push(message); }, showErrorMessage(message: string) { throw new Error(message); } },
   workspace: {
-    workspaceFolders: [{ uri: { fsPath: root } }],
     getConfiguration: (section: string) => ({
       get(name: string, fallback?: unknown) {
         const key = `${section}.${name}`;
@@ -26,8 +21,9 @@ const vscodeStub = {
         return w ?? u ?? fallback;
       },
       inspect: (name: string) => ({ globalValue: user[`${section}.${name}`], workspaceValue: workspace[`${section}.${name}`] }),
-      async update(name: string, value: unknown) {
-        if (value === undefined) { delete workspace[`${section}.${name}`]; } else { workspace[`${section}.${name}`] = value; }
+      async update(name: string, value: unknown, target: number) {
+        const settings = target === 1 ? user : workspace;
+        if (value === undefined) { delete settings[`${section}.${name}`]; } else { settings[`${section}.${name}`] = value; }
       }
     })
   }
@@ -38,50 +34,73 @@ const originalLoad = loader._load;
 loader._load = function (request, ...rest) {
   return request === 'vscode' ? vscodeStub : originalLoad.call(this, request, ...rest);
 };
-const { setHidden, reconcileExcludesOnStartup } = require('../toggleManager') as typeof import('../toggleManager');
+const { isHidden, setHidden, removeLegacyWorkspaceSettings } = require('../toggleManager') as typeof import('../toggleManager');
 
-const context = {
-  workspaceState: {
-    get: (key: string, fallback: unknown) => state[key] ?? fallback,
-    async update(key: string, value: unknown) { state[key] = value; }
-  }
-} as unknown as ExtensionContext;
+const memento = {
+  get: (key: string, fallback: unknown) => state[key] ?? fallback,
+  async update(key: string, value: unknown) { state[key] = value; }
+};
+const context = { workspaceState: memento, globalState: memento } as unknown as ExtensionContext;
 
 beforeEach(() => {
-  user = { 'files.exclude': { '**/.git': true, '**/mine': true } };
+  user = { 'files.exclude': { '**/mine': true } };
   workspace = {};
   state = {};
-  fs.writeFileSync(path.join(root, '.gitignore'), 'dist/\n.env\n');
+  warnings = [];
 });
 
-test('hiding does not copy user-level excludes, and showing cleans up fully', async () => {
+test('toggling never touches workspace settings', async () => {
+  user['gitignoreToggle.keepVisible'] = ['.env'];
   await setHidden(true, context);
-  assert.deepEqual(workspace['files.exclude'], { '**/dist': true, '**/.env': true });
+  assert.equal(isHidden(), true);
+  assert.deepEqual(user['files.exclude'], { '**/mine': true, '!**/.env': true });
   await setHidden(false, context);
-  assert.equal('files.exclude' in workspace, false);
+  assert.equal(isHidden(), false);
+  assert.deepEqual(user['files.exclude'], { '**/mine': true });
+  assert.deepEqual(workspace, {});
 });
 
-test("the user's own workspace entries survive a hide and show", async () => {
-  const own = { '**/dist': true, '**/.env': false, other: true };
-  workspace['files.exclude'] = { ...own };
+test("workspace excludes are not copied into the user's settings", async () => {
+  workspace['files.exclude'] = { team: true };
+  user['gitignoreToggle.keepVisible'] = ['.env'];
   await setHidden(true, context);
-  assert.deepEqual(workspace['files.exclude'], own);
+  assert.deepEqual(user['files.exclude'], { '**/mine': true, '!**/.env': true });
+  assert.deepEqual(workspace, { 'files.exclude': { team: true } });
+});
+
+test("the user's own exceptions survive a hide and show", async () => {
+  const own = { '!**/.env': true };
+  user['files.exclude'] = { ...own };
+  user['gitignoreToggle.keepVisible'] = ['.env'];
+  await setHidden(true, context);
   await setHidden(false, context);
-  assert.deepEqual(workspace['files.exclude'], own);
+  assert.deepEqual(user['files.exclude'], own);
 });
 
-test('changing keepVisible while hidden updates the excludes', async () => {
+test('changing keepVisible while hidden replaces the exceptions', async () => {
+  user['gitignoreToggle.keepVisible'] = ['.env'];
   await setHidden(true, context);
-  workspace['gitignoreToggle.keepVisible'] = ['.env'];
+  user['gitignoreToggle.keepVisible'] = ['local.json'];
   await setHidden(true, context);
-  assert.deepEqual(workspace['files.exclude'], { '**/dist': true, '!**/.env': true });
-  await setHidden(false, context);
-  assert.equal('files.exclude' in workspace, false);
+  assert.deepEqual(user['files.exclude'], { '**/mine': true, '!**/local.json': true });
 });
 
-test('startup removes stale entries without copying user-level excludes', async () => {
-  workspace['files.exclude'] = { '**/dist': true, other: true };
+test('warns when the project overrides the toggle', async () => {
+  workspace['explorer.excludeGitIgnore'] = false;
+  await setHidden(true, context);
+  assert.equal(warnings.length, 1);
+});
+
+test('upgrade removes only our old workspace entries', async () => {
+  workspace = { 'files.exclude': { '**/dist': true, team: true }, 'gitignoreToggle.hidden': true };
   state['gitignoreToggle.excludedGlobs'] = ['**/dist'];
-  await reconcileExcludesOnStartup(context);
-  assert.deepEqual(workspace['files.exclude'], { other: true });
+  assert.equal(await removeLegacyWorkspaceSettings(context), true);
+  assert.deepEqual(workspace, { 'files.exclude': { team: true } });
+  assert.equal(await removeLegacyWorkspaceSettings(context), false);
+});
+
+test('upgrade does nothing in a project the extension never touched', async () => {
+  workspace = { 'files.exclude': { team: true } };
+  assert.equal(await removeLegacyWorkspaceSettings(context), false);
+  assert.deepEqual(workspace, { 'files.exclude': { team: true } });
 });

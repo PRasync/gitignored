@@ -1,87 +1,79 @@
 import * as vscode from 'vscode';
-import { buildExcludeGlobs, parseGitignore } from './gitignoreParser';
+import { keepVisibleToExceptions } from './gitignoreParser';
 
-const STORAGE_KEY = 'gitignoreToggle.excludedGlobs';
+/** globalState: `!` exceptions we added to the user's files.exclude. */
+const EXCEPTIONS_KEY = 'gitignoreToggle.exceptions';
+/** workspaceState: globs that versions up to 1.1.0 injected into workspace settings. */
+const LEGACY_GLOBS_KEY = 'gitignoreToggle.excludedGlobs';
+
+type Excludes = Record<string, unknown>;
 
 export function isHidden(): boolean {
-  return vscode.workspace.getConfiguration('gitignoreToggle').get<boolean>('hidden', false);
+  return vscode.workspace.getConfiguration('explorer').get<boolean>('excludeGitIgnore', false);
 }
 
-/** Workspace-level entries only, so user and default excludes are never copied into the workspace. */
-function readWorkspaceExcludes(filesConfig: vscode.WorkspaceConfiguration): Record<string, unknown> {
-  return { ...(filesConfig.inspect<Record<string, unknown>>('exclude')?.workspaceValue ?? {}) };
-}
-
-async function writeWorkspaceExcludes(filesConfig: vscode.WorkspaceConfiguration, excludes: Record<string, unknown>): Promise<void> {
+async function writeExcludes(excludes: Excludes, target: vscode.ConfigurationTarget): Promise<void> {
   const value = Object.keys(excludes).length > 0 ? excludes : undefined;
-  await filesConfig.update('exclude', value, vscode.ConfigurationTarget.Workspace);
+  await vscode.workspace.getConfiguration('files').update('exclude', value, target);
 }
 
-export async function reconcileExcludesOnStartup(context: vscode.ExtensionContext): Promise<void> {
-  const stored: string[] = context.workspaceState.get(STORAGE_KEY, []);
-  if (stored.length === 0) { return; }
-  if (isHidden()) { return; }
+async function applyExceptions(hidden: boolean, context: vscode.ExtensionContext): Promise<void> {
+  const prev = context.globalState.get<string[]>(EXCEPTIONS_KEY, []);
+  const keepVisible = vscode.workspace.getConfiguration('gitignoreToggle').get<string[]>('keepVisible', []);
+  const wanted = hidden ? keepVisibleToExceptions(keepVisible) : [];
+  if (prev.length === 0 && wanted.length === 0) { return; }
 
-  const filesConfig = vscode.workspace.getConfiguration('files');
-  const current = readWorkspaceExcludes(filesConfig);
+  // User-level entries only, so default and workspace excludes are never copied.
+  const excludes: Excludes = { ...vscode.workspace.getConfiguration('files').inspect<Excludes>('exclude')?.globalValue };
+  for (const key of prev) { delete excludes[key]; }
+  // Entries the user already has are left alone and not claimed as ours.
+  const added = wanted.filter(key => !Object.prototype.hasOwnProperty.call(excludes, key));
+  for (const key of added) { excludes[key] = true; }
 
-  let changed = false;
-  for (const g of stored) {
-    if (Object.prototype.hasOwnProperty.call(current, g)) {
-      delete current[g];
-      changed = true;
-    }
-  }
-
-  if (changed) {
-    try {
-      await writeWorkspaceExcludes(filesConfig, current);
-    } catch {
-      vscode.window.showWarningMessage(
-        'gitignore Toggle: could not clean up stale exclude entries from a previous session.'
-      );
-    }
-  }
-
-  await context.workspaceState.update(STORAGE_KEY, []);
+  await writeExcludes(excludes, vscode.ConfigurationTarget.Global);
+  await context.globalState.update(EXCEPTIONS_KEY, added);
 }
 
 export async function setHidden(hidden: boolean, context: vscode.ExtensionContext): Promise<void> {
-  const folders = vscode.workspace.workspaceFolders;
-  if (!folders) {
-    vscode.window.showWarningMessage('gitignore Toggle requires an open workspace folder.');
+  try {
+    await applyExceptions(hidden, context);
+    await vscode.workspace.getConfiguration('explorer')
+      .update('excludeGitIgnore', hidden, vscode.ConfigurationTarget.Global);
+  } catch (err) {
+    vscode.window.showErrorMessage(
+      `.gitignored: failed to update settings — ${err instanceof Error ? err.message : err}`
+    );
     return;
   }
 
-  const filesConfig = vscode.workspace.getConfiguration('files');
-  const current = readWorkspaceExcludes(filesConfig);
-
-  const prev: string[] = context.workspaceState.get(STORAGE_KEY, []);
-  for (const g of prev) { delete current[g]; }
-
-  const next = new Set<string>();
-  if (hidden) {
-    const keepVisible = vscode.workspace.getConfiguration('gitignoreToggle').get<string[]>('keepVisible', []);
-    const ignored = folders.flatMap(folder => parseGitignore(folder.uri.fsPath));
-    for (const g of buildExcludeGlobs(ignored, keepVisible)) {
-      // The user already has this entry: leave it alone and don't claim it as ours.
-      if (Object.prototype.hasOwnProperty.call(current, g)) { continue; }
-      current[g] = true;
-      next.add(g);
-    }
-  }
-
-  await context.workspaceState.update(STORAGE_KEY, [...next]);
-
-  try {
-    await writeWorkspaceExcludes(filesConfig, current);
-    await vscode.workspace.getConfiguration('gitignoreToggle')
-      .update('hidden', hidden, vscode.ConfigurationTarget.Workspace);
-    await vscode.commands.executeCommand('setContext', 'gitignoreToggle.hidden', hidden);
-  } catch (err) {
-    await context.workspaceState.update(STORAGE_KEY, prev);
-    vscode.window.showErrorMessage(
-      `gitignore Toggle: failed to update settings — ${err instanceof Error ? err.message : err}`
+  if (isHidden() !== hidden) {
+    vscode.window.showWarningMessage(
+      '.gitignored: this project sets "explorer.excludeGitIgnore" in its own settings, which overrides the toggle.'
     );
   }
+}
+
+/** Removes what versions up to 1.1.0 wrote to workspace settings. Returns true if files were hidden there. */
+export async function removeLegacyWorkspaceSettings(context: vscode.ExtensionContext): Promise<boolean> {
+  const globs = context.workspaceState.get<string[]>(LEGACY_GLOBS_KEY, []);
+  const config = vscode.workspace.getConfiguration('gitignoreToggle');
+  const legacyHidden = config.inspect<boolean>('hidden')?.workspaceValue;
+  if (globs.length === 0 && legacyHidden === undefined) { return false; }
+
+  try {
+    const excludes: Excludes = { ...vscode.workspace.getConfiguration('files').inspect<Excludes>('exclude')?.workspaceValue };
+    const stale = globs.filter(g => Object.prototype.hasOwnProperty.call(excludes, g));
+    if (stale.length > 0) {
+      for (const g of stale) { delete excludes[g]; }
+      await writeExcludes(excludes, vscode.ConfigurationTarget.Workspace);
+    }
+    if (legacyHidden !== undefined) {
+      await config.update('hidden', undefined, vscode.ConfigurationTarget.Workspace);
+    }
+    await context.workspaceState.update(LEGACY_GLOBS_KEY, undefined);
+  } catch {
+    vscode.window.showWarningMessage('.gitignored: could not remove old entries from the workspace settings.');
+    return false;
+  }
+  return legacyHidden === true;
 }

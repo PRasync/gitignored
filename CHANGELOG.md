@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 — 28 December 2026
 
 ### Changed
 - The toggle now uses VS Code's `explorer.excludeGitIgnore` in your user settings. It no longer creates or edits `.vscode/settings.json`, and it applies to all projects

@@ -41,6 +41,14 @@
       {
         "command": "gitignoreToggle.toggle",
         "title": "Toggle .gitignore'd Files"
+      },
+      {
+        "command": "gitignored.checkHealth",
+        "title": "Check .gitignore Health"
+      },
+      {
+        "command": "gitignored.previewImpact",
+        "title": "Preview Impact of .gitignore Changes"
       }
     ],
     "menus": {
@@ -64,6 +72,10 @@
         {
           "command": "gitignoreToggle.show",
           "when": "false"
+        },
+        {
+          "command": "gitignored.previewImpact",
+          "when": "resourceFilename == .gitignore"
         }
       ]
     },

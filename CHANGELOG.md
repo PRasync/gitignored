@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### New Features
+- **Health check:** find files that may hold secrets, ignored files Git still tracks, repeated rules, and rules with no effect. Fix most of them from the list
+- **Impact preview:** see which files your unsaved `.gitignore` changes affect, before you save
+- Repeated rules fade in the editor, with a quick fix
+
+### Improvements
+- Match counts no longer restart or flicker on every edit, and run far fewer searches
+- Calmer status bar: no more yellow background while files are hidden
+- Smaller package
+
 ## 1.2.0 — 28 December 2026
 
 ### Changed

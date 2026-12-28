@@ -46,10 +46,30 @@ Hover over any line in your `.gitignore` file to see which files match that patt
 - Plain-English explanations for each pattern
 - Match counts showing how many files the pattern matches
 
+### Check your .gitignore's health
+
+Run **Check .gitignore Health** from the Command Palette, or click **Check health** at the top of a `.gitignore`. It lists:
+
+- Files that may hold secrets, like `.env`, that Git tracks or would add
+- Ignored files that Git still tracks
+- Repeated rules
+- Rules with no effect right now
+
+Select an item to fix it. "Stop tracking" keeps your local file. Secrets are found by file name only, so this doesn't replace a secret scanner.
+
+### Preview changes before you save
+
+Edit a `.gitignore`, and the line at the top shows the impact:
+
+> On save: 14 files will be ignored · 2 tracked files will stay in Git
+
+Click it to see the files. Git does the matching, so the result is what you get after saving. With delayed auto save, it counts changes since you opened the file.
+
 ## Requirements
 
 - An open workspace folder (single or multi-root)
 - A `.gitignore` file at the root of the workspace folder
+- Git, for the health check and impact preview
 
 ## Known Limitations
 

@@ -7,3 +7,4 @@ tsconfig.tsbuildinfo
 **/*.map
 node_modules/**
 out/test/**
+.github/**

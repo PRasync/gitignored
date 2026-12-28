@@ -1,6 +1,8 @@
 import * as vscode from 'vscode';
 import { isHidden, setHidden, removeLegacyWorkspaceSettings } from './toggleManager';
-import { updateGitignoreDecorations, createGitignoreHover, countCache } from './patternDecorator';
+import { updateGitignoreDecorations, createGitignoreHover, clearCounts } from './patternDecorator';
+import { registerHealthCheck } from './healthCheck';
+import { ImpactPreview } from './impactPreview';
 
 export function activate(context: vscode.ExtensionContext) {
   // --- Decorations & hover ---
@@ -11,7 +13,7 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     gitignoreLineDecoration,
     vscode.languages.registerHoverProvider({ language: 'ignore', scheme: 'file' }, {
-      provideHover: (document, position) => createGitignoreHover(document, position)
+      provideHover: createGitignoreHover
     })
   );
 
@@ -26,11 +28,9 @@ export function activate(context: vscode.ExtensionContext) {
     if (hidden) {
       statusBar.text            = '$(eye-closed) .gitignore: hidden';
       statusBar.tooltip         = 'gitignored files are hidden — click to show';
-      statusBar.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
     } else {
       statusBar.text            = '$(eye) .gitignore: visible';
       statusBar.tooltip         = 'gitignored files are visible — click to hide';
-      statusBar.backgroundColor = undefined;
     }
   }
 
@@ -59,35 +59,40 @@ export function activate(context: vscode.ExtensionContext) {
     if (choice === hide) { await setHidden(true, context); }
   });
 
-  // --- Decoration scheduling ---
-  const scheduleUpdate = (() => {
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    return (editor: vscode.TextEditor | undefined) => {
-      if (!editor || editor.document.languageId !== 'ignore') { return; }
-      if (timeout) { clearTimeout(timeout); }
-      timeout = setTimeout(() => updateGitignoreDecorations(editor, gitignoreLineDecoration), 250);
-    };
-  })();
+  registerHealthCheck(context);
+  context.subscriptions.push(new ImpactPreview());
 
-  if (vscode.window.activeTextEditor) { scheduleUpdate(vscode.window.activeTextEditor); }
+  // --- Decoration scheduling ---
+  let pending: NodeJS.Timeout | undefined;
+  let running: vscode.CancellationTokenSource | undefined;
+  const stop = () => {
+    clearTimeout(pending);
+    running?.cancel();
+    running?.dispose();
+    running = undefined;
+  };
+  const scheduleUpdate = (editor = vscode.window.activeTextEditor) => {
+    stop();
+    if (editor?.document.languageId !== 'ignore') { return; }
+    pending = setTimeout(() => {
+      running = new vscode.CancellationTokenSource();
+      updateGitignoreDecorations(editor, gitignoreLineDecoration, running.token)
+        .catch(err => console.error('.gitignored: could not count matches', err));
+    }, 250);
+  };
+  const filesChanged = () => { clearCounts(); scheduleUpdate(); };
+  scheduleUpdate();
 
   context.subscriptions.push(
-    vscode.window.onDidChangeActiveTextEditor(editor => scheduleUpdate(editor)),
+    { dispose: stop },
+    vscode.window.onDidChangeActiveTextEditor(scheduleUpdate),
     vscode.workspace.onDidChangeTextDocument(event => {
-      if (vscode.window.activeTextEditor?.document === event.document) {
-        countCache.clear();
-        scheduleUpdate(vscode.window.activeTextEditor);
-      }
-    })
+      if (vscode.window.activeTextEditor?.document === event.document) { scheduleUpdate(); }
+    }),
+    vscode.workspace.onDidCreateFiles(filesChanged),
+    vscode.workspace.onDidDeleteFiles(filesChanged),
+    vscode.workspace.onDidRenameFiles(filesChanged)
   );
-
-  // --- .gitignore watcher ---
-  const watcher = vscode.workspace.createFileSystemWatcher('**/.gitignore');
-  const clearCounts = () => countCache.clear();
-  watcher.onDidChange(clearCounts);
-  watcher.onDidCreate(clearCounts);
-  watcher.onDidDelete(clearCounts);
-  context.subscriptions.push(watcher);
 }
 
 export function deactivate() {}

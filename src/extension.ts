@@ -44,16 +44,16 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     vscode.commands.registerCommand('gitignoreToggle.hide', async () => {
       await setHidden(true, context);
-      updateStatusBar(true);
+      updateStatusBar(isHidden());
     }),
     vscode.commands.registerCommand('gitignoreToggle.show', async () => {
       await setHidden(false, context);
-      updateStatusBar(false);
+      updateStatusBar(isHidden());
     }),
     vscode.commands.registerCommand('gitignoreToggle.toggle', async () => {
       const next = !isHidden();
       await setHidden(next, context);
-      updateStatusBar(next);
+      updateStatusBar(isHidden());
     })
   );
 
@@ -85,7 +85,12 @@ export function activate(context: vscode.ExtensionContext) {
   watcher.onDidChange(reapply);
   watcher.onDidCreate(reapply);
   watcher.onDidDelete(reapply);
-  context.subscriptions.push(watcher);
+  context.subscriptions.push(
+    watcher,
+    vscode.workspace.onDidChangeConfiguration(event => {
+      if (event.affectsConfiguration('gitignoreToggle.keepVisible') && isHidden()) { setHidden(true, context); }
+    })
+  );
 }
 
 export function deactivate() {}

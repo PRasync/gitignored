@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### New Features
+- `gitignoreToggle.keepVisible` setting to keep chosen files, like `.env`, visible (#2)
+
+### Bug Fixes
+- Stop copying user-level and default `files.exclude` entries into workspace settings
+- Stop removing your own `files.exclude` entries when they match a `.gitignore` rule
+- Match patterns with a middle slash, like `foo/bar`, from the `.gitignore` folder only, as Git does
+- Keep match counts correct while files are hidden, and in nested `.gitignore` files
+- Keep the status bar correct when saving settings fails
+
+### Maintenance
+- Add unit tests
+
 ## 1.1.0 — 19 April 2026
 
 ### New Features

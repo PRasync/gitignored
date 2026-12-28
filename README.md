@@ -27,6 +27,18 @@ The status bar shows the current state at a glance:
 
 If `.gitignore` is modified while files are hidden, the exclude list updates automatically.
 
+### Keep some files visible
+
+Some ignored files, like `.env`, are still useful day to day. List them in `gitignoreToggle.keepVisible`, using `.gitignore` syntax:
+
+```json
+"gitignoreToggle.keepVisible": [".env", ".env.*"]
+```
+
+They stay in the Explorer while everything else is hidden.
+
+If a broader rule such as `.env*` or `config/` hides the file, your VS Code must support `!` exceptions in `files.exclude`. Older versions keep that file hidden.
+
 ### Hover Tooltips
 
 Hover over any line in your `.gitignore` file to see which files match that pattern:

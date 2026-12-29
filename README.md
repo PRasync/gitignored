@@ -1,135 +1,126 @@
 # .gitignored
 
-A minimal VS Code extension that adds a single button to the Explorer toolbar to show or hide files listed in your `.gitignore`.
+**Hide ignored files in one click. Know your `.gitignore` works.**
 
-![Toggle demo](resources/gitignored-toggle-demo.gif)
+- 👁️ **Toggle:** hide or show ignored files in the Explorer
+- 📌 **Keep visible:** still see useful ignored files, like `.env`
+- 🩺 **Health check:** find exposed secrets and rules that do nothing, then fix them
+- 🔍 **Impact preview:** see which files a rule affects before you save
+- 💬 **Explanations:** hover over any rule to read it in plain English
 
-## Usage
+![Hiding and showing ignored files from the Explorer toolbar](resources/gitignored-toggle-demo.gif)
 
-| Control | Action |
-|---|---|
-| Explorer toolbar button | Toggle visibility |
-| Status bar item (bottom-left) | Toggle visibility |
-| Command Palette: `Toggle .gitignore'd Files` | Toggle visibility |
+## Quick start
 
-The state is saved in your user settings, so it applies to all projects. Your project's `.vscode/settings.json` is not used.
+1. Install the extension and open a project with a `.gitignore`.
+2. Click the eye icon at the top of the Explorer to hide ignored files. Click again to show them.
+3. Want to keep `.env` in view? Press **Ctrl+,**, search for **Keep Visible**, and add it.
+4. Open your `.gitignore` and click **Check health** at the top.
 
-## How it works
+## Guides
 
-The toggle switches VS Code's built-in `explorer.excludeGitIgnore` setting on or off in your **user settings**. VS Code then reads your `.gitignore` files itself.
+### Hide and show ignored files
 
-Upgrading from 1.1.0 or older? The extension removes its old entries from `.vscode/settings.json` the first time you open each project.
+Use whichever is closest:
 
-The status bar shows the current state at a glance:
+- The eye icon in the Explorer toolbar
+- The `.gitignore: visible` / `.gitignore: hidden` item in the status bar
+- **Toggle .gitignore'd Files** in the Command Palette
 
-![Status bar demo](resources/gitignored-status-demo.gif)
-
-- `$(eye) .gitignore: visible` — gitignored files are shown (default)
-- `$(eye-closed) .gitignore: hidden` — gitignored files are excluded from the Explorer
+Your choice is saved in your user settings, so it applies to all projects. Project files are never changed by the toggle.
 
 ### Keep some files visible
 
-Some ignored files, like `.env`, are still useful day to day. List them in `gitignoreToggle.keepVisible`, using `.gitignore` syntax:
+Some ignored files, like `.env`, are still useful every day. To keep them in the Explorer while everything else is hidden:
+
+1. Press **Ctrl+,** (**Cmd+,** on Mac) to open Settings.
+2. Search for **Keep Visible**.
+3. Click **Add Item**, type a name like `.env`, and click **OK**.
+
+![Adding .env to the Keep Visible setting](resources/gitignored-keep-visible.png)
+
+You can use any `.gitignore` pattern, such as `.env.*`. Prefer JSON? Add this to your user `settings.json`:
 
 ```json
 "gitignoreToggle.keepVisible": [".env", ".env.*"]
 ```
 
-They stay in the Explorer while everything else is hidden. This adds `!` exceptions to `files.exclude` in your user settings, and needs a recent VS Code version that supports them. Older versions keep these files hidden.
-
-### Hover Tooltips
-
-Hover over any line in your `.gitignore` file to see which files match that pattern:
-
-![Hover tooltip demo](resources/gitignored-hover-tooltip-demo.gif)
-
-- Plain-English explanations for each pattern
-- Match counts showing how many files the pattern matches
+> Needs a recent VS Code version that supports `!` exceptions in `files.exclude`. On older versions, these files stay hidden.
 
 ### Check your .gitignore's health
 
-Run **Check .gitignore Health** from the Command Palette, or click **Check health** at the top of a `.gitignore`. It lists:
+Click **Check health** at the top of a `.gitignore`, or run **Check .gitignore Health** from the Command Palette. Select a result to fix it.
 
-- Files that may hold secrets, like `.env`, that Git tracks or would add
-- Ignored files that Git still tracks
-- Repeated rules
-- Rules with no effect right now
+![Finding and fixing problems with the health check](resources/gitignored-health-demo.gif)
 
-Select an item to fix it. "Stop tracking" keeps your local file. Secrets are found by file name only, so this doesn't replace a secret scanner.
+| It finds | You can |
+|---|---|
+| Files that may hold secrets, and Git tracks them | Ignore them and stop tracking |
+| Files that may hold secrets, and are not ignored | Add them to `.gitignore` |
+| Ignored files that Git still tracks | Stop tracking them |
+| Repeated rules | Remove the extra line |
+| Rules with no effect right now | Go to the rule |
+
+**Stop tracking** keeps your local file. Your next commit removes it from Git.
+
+> Secrets are found by file name only, not by content. If a real secret was already committed, change it: old commits keep a copy.
 
 ### Preview changes before you save
 
-Edit a `.gitignore`, and the line at the top shows the impact:
+Edit a `.gitignore`, and the line at the top tells you what will change. Click it to see the files.
 
-> On save: 14 files will be ignored · 2 tracked files will stay in Git
+![Previewing which files a new rule ignores](resources/gitignored-impact-demo.gif)
 
-Click it to see the files. Git does the matching, so the result is what you get after saving. With delayed auto save, it counts changes since you opened the file.
+Git does the matching, so you see what you get after saving. With delayed auto save, it counts changes since you opened the file.
 
-## Requirements
+### Understand a rule
 
-- An open workspace folder (single or multi-root)
-- A `.gitignore` file at the root of the workspace folder
-- Git, for the health check and impact preview
+Each rule shows how many files it matches. Hover over a rule to see what it does.
 
-## Known Limitations
+![Hovering over a rule to see its explanation](resources/gitignored-hover.png)
 
-- The toggle applies to all projects, not one at a time
-- If a project sets `explorer.excludeGitIgnore` in its own settings, that value wins over the toggle
+## Commands and settings
 
-### Why .gitignored?
- 
-- **One-click toggle** — a dedicated toolbar button right in the Explorer, no menu-diving needed.
-- **Status bar feedback** — always know the current state at a glance.
-- **Clean project files** — uses your user settings, so nothing shows up in Git. Your own `files.exclude` entries are never touched.
-- **Auto-updates** — change your `.gitignore` while files are hidden, and the Explorer refreshes automatically.
-- **Lightweight** — no dependencies, no configuration required, works out of the box.
+| Command | What it does |
+|---|---|
+| **Toggle .gitignore'd Files** | Hide or show ignored files |
+| **Check .gitignore Health** | List problems and fix them |
+| **Preview Impact of .gitignore Changes** | List files your edits affect. Shown when a `.gitignore` is open |
 
+| Setting | Default | What it does |
+|---|---|---|
+| `gitignoreToggle.keepVisible` | `[]` | Files to keep visible while ignored files are hidden |
 
-## Comparison with Alternatives
- 
-There are several other approaches to managing gitignored file visibility in VS Code. Here's how `.gitignored` compares:
+## Compared with VS Code alone
 
-### VS Code Built-in Setting (`explorer.excludeGitIgnore`)
- 
-VS Code introduced the `explorer.excludeGitIgnore` setting in v1.68 (May 2022). It's a simple boolean toggle buried in settings — no toolbar button, no status bar, and no quick toggle from the command palette. Most of the extensions below (including `.gitignored`) exist because the built-in experience lacks convenient, one-click toggling.
+VS Code can hide ignored files with its `explorer.excludeGitIgnore` setting. This extension uses that same setting and adds the rest:
 
-### Extension-by-Extension Comparison
- 
-| Feature | **.gitignored** (this) | **Hide Gitignored** (npxms) | **Toggle Exclude Git Ignore** (earshinov) | **Explorer .gitignore Toggle** (timgthomas) | **Hide Git Ignored** (chrisbibby) | **GitIgnore Visual** (gdrenteria) |
-| --- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Marketplace Installs** | 9 (new) | ~45,000 | ~360 | ~810 | — | new (Jan 2026) |
-| **Approach** | Toggles built-in `explorer.excludeGitIgnore` | `files.exclude` injection | Toggles built-in `explorer.excludeGitIgnore` | Toggles built-in `explorer.excludeGitIgnore` | Toggles built-in `explorer.excludeGitIgnore` | Visual badges only (no hiding) |
-| **Explorer Toolbar Button** | ✅ | ❌ | ❌ | ❌ | ✅ | ❌ |
-| **Status Bar Indicator** | ✅ | ❌ | ❌ | ❌ | ✅ | ❌ |
-| **Command Palette** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| **Keyboard Shortcut** | — | — | ✅ (Ctrl+Alt+E) | — | — | — |
-| **Auto-refresh on `.gitignore` change** | ✅ (built-in) | ❌ | N/A (built-in) | N/A (built-in) | N/A (built-in) | ✅ (manual refresh) |
-| **Preserves user `files.exclude`** | ✅ | ✅ | N/A | N/A | N/A | N/A |
-| **Scope** | Global (user settings) | Workspace | Global (user settings) | Workspace | Workspace | Workspace |
-| **Shows _which_ rule matched** | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ (hover tooltip) |
-| **Actively Maintained** | ✅ | ⚠️ (limited) | ✅ | ⚠️ (minimal) | ⚠️ (minimal) | ✅ |
+| | VS Code | .gitignored |
+|---|:---:|:---:|
+| Hide ignored files | ✅ | ✅ |
+| One-click button and status bar | ❌ | ✅ |
+| Health check with fixes | ❌ | ✅ |
+| Impact preview | ❌ | ✅ |
+| Match counts and explanations | ❌ | ✅ |
+
+## Good to know
+
+- The health check and impact preview need Git and a Git repository.
+- If a project sets `explorer.excludeGitIgnore` in its own settings, that value wins over the toggle. You'll see a warning.
+- **Upgrading from 1.1.0 or older?** The extension removes its old entries from `.vscode/settings.json` the first time you open each project. If files were hidden there, they show again until you click the toggle.
 
 ## Contributing
 
-Contributions are welcome! To get started:
+Ideas and bug reports are welcome. [Open an issue](https://github.com/PRasync/gitignored/issues) or send a pull request.
 
 ```bash
-git clone https://github.com/juniorraja/gitignored.git
+git clone https://github.com/PRasync/gitignored.git
 cd gitignored
 npm install
-npm run compile
+npm test
 ```
 
-Press **F5** in VS Code to launch the Extension Development Host and test your changes.
-
-To build a VSIX locally:
-
-```bash
-npm install -g @vscode/vsce
-vsce package
-```
-
-Feel free to open an [issue](https://github.com/juniorraja/gitignored/issues) or submit a pull request.
+Tests need Node 22. Press **F5** in VS Code to try your changes.
 
 ## License
 

@@ -8,3 +8,5 @@ tsconfig.tsbuildinfo
 node_modules/**
 out/test/**
 .github/**
+resources/*.gif
+resources/gitignored-*.png

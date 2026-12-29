@@ -6,3 +6,5 @@ tsconfig.tsbuildinfo
 .eslintcache
 **/*.map
 node_modules/**
+out/test/**
+.github/**

@@ -1,48 +1,38 @@
 import * as vscode from 'vscode';
-import { parsePattern } from './gitignoreParser';
+import { parsePattern, patternToFileGlobs } from './gitignoreParser';
 
-export const countCache = new Map<string, number>();
+const MATCH_LIMIT = 1000;
+const FRESH_MS = 30_000;
+const MAX_CACHED = 1000;
+const MAX_SEARCHES = 4;
+
+/** Counts depend on the files, not on the .gitignore text, so typing never invalidates them. */
+const countCache = new Map<string, { count: number; at: number }>();
+
+export function clearCounts(): void { countCache.clear(); }
 
 function describeGitignorePattern(line: string): string {
   const p = parsePattern(line);
   if (!p) { return ''; }
-  const { isNegation, anchored, directoryOnly, body, isGlob, hasSlash } = p;
+  const { isNegation, anchored, directoryOnly, body, isGlob } = p;
 
   const sentences: string[] = [];
   if (isNegation) {
     sentences.push(`Negation: re-includes \`${body}\` even if a previous rule excluded it.`);
   }
 
-  if (directoryOnly) {
-    if (!body) {
-      sentences.push('Directory-only pattern that applies to the repository root.');
-    } else if (anchored) {
-      sentences.push(`Matches the directory \`${body}\` at the repository root and all files inside it.`);
-    } else if (hasSlash) {
-      sentences.push(`Matches directories named like \`${body}\` at any depth and their contents.`);
-    } else {
-      sentences.push(`Matches directories named \`${body}\` at any depth and all files under them.`);
-    }
+  const kind = directoryOnly ? 'directories' : 'files or directories';
+  const verb = isGlob ? 'like' : 'named';
+  if (!body) {
+    sentences.push('Matches nothing: the pattern has no name.');
+  } else if (anchored) {
+    sentences.push(`Matches \`${body}\` relative to the folder containing this file.`);
   } else {
-    if (!hasSlash) {
-      if (isGlob) {
-        sentences.push(`Matches filenames like \`${body}\` anywhere in the repository.`);
-      } else if (anchored) {
-        sentences.push(`Matches the file or directory \`${body}\` only at the repository root.`);
-      } else {
-        sentences.push(`Matches any file or directory named \`${body}\` anywhere in the repository.`);
-      }
-    } else {
-      if (anchored) {
-        sentences.push(`Matches paths under the repository root like \`${body}\`.`);
-      } else {
-        sentences.push(`Matches paths like \`${body}\` at any depth inside the repository.`);
-      }
-    }
+    sentences.push(`Matches ${kind} ${verb} \`${body.replace(/^\*\*\//, '')}\` at any depth.`);
   }
 
   const details: string[] = [];
-  if (anchored) { details.push('Root-anchored: only matches paths from the repository root.'); }
+  if (anchored) { details.push('Anchored: a slash at the start or in the middle ties it to this folder.'); }
   if (directoryOnly) { details.push('Directory-only: applies to folders and their contents.'); }
   if (body.includes('**')) { details.push('`**` matches across directory boundaries at any depth.'); }
   if (body.includes('*') && !body.includes('**')) { details.push('`*` matches any string except path separators.'); }
@@ -52,103 +42,98 @@ function describeGitignorePattern(line: string): string {
   return sentences.join(' ') + (details.length ? '\n\n' + details.map(d => `- ${d}`).join('\n') : '');
 }
 
-function patternLineToSearchGlobs(line: string): string[] {
-  const p = parsePattern(line);
-  if (!p) { return []; }
-  const { anchored, directoryOnly, body, isGlob } = p;
-  if (!body) { return []; }
+async function resolvePatternMatches(line: string, base: vscode.Uri, token?: vscode.CancellationToken): Promise<number> {
+  const pattern = parsePattern(line);
+  if (!pattern) { return 0; }
 
-  if (directoryOnly) {
-    // directory-only: count files inside the directory
-    return anchored ? [`${body}/**`] : [`**/${body}/**`];
-  }
-  if (!isGlob && !body.includes('/')) {
-    // plain name: could be a file OR a directory — include both
-    return anchored
-      ? [body, `${body}/**`]
-      : [`**/${body}`, `**/${body}/**`];
-  }
-  return anchored ? [body] : [`**/${body}`];
-}
-
-async function resolvePatternMatches(line: string, limit = 1000): Promise<string[]> {
-  const globs = patternLineToSearchGlobs(line);
-  if (globs.length === 0) { return []; }
-
-  const folders = vscode.workspace.workspaceFolders;
-  if (!folders) { return []; }
+  // One search per pattern where possible: each search starts a process.
+  const globs = patternToFileGlobs(pattern);
+  const searches = globs.length > 1 && !globs.some(g => /[{},]/.test(g)) ? [`{${globs.join(',')}}`] : globs;
 
   const found = new Set<string>();
-  for (const folder of folders) {
-    for (const glob of globs) {
-      const matches = await vscode.workspace.findFiles(new vscode.RelativePattern(folder, glob), undefined, limit - found.size + 1);
-      for (const uri of matches) {
-        found.add(vscode.workspace.asRelativePath(uri, false));
-        if (found.size >= limit) { break; }
-      }
-      if (found.size >= limit) { break; }
+  for (const glob of searches) {
+    // null: ignore files.exclude, otherwise excluded files are missing from the count.
+    const matches = await vscode.workspace.findFiles(new vscode.RelativePattern(base, glob), null, MATCH_LIMIT, token);
+    for (const uri of matches) {
+      if (!uri.path.includes('/.git/')) { found.add(uri.toString()); }
     }
-    if (found.size >= limit) { break; }
   }
-  return [...found];
+  return Math.min(found.size, MATCH_LIMIT);
 }
 
-async function countPatternMatches(line: string): Promise<number> {
-  const cached = countCache.get(line);
-  if (cached !== undefined) { return cached; }
-  const count = (await resolvePatternMatches(line, 1000)).length;
-  countCache.set(line, count);
+function cacheKey(line: string, document: vscode.TextDocument): string {
+  return `${vscode.Uri.joinPath(document.uri, '..').toString()}\n${line}`;
+}
+
+async function countPatternMatches(line: string, document: vscode.TextDocument, token?: vscode.CancellationToken): Promise<number | undefined> {
+  const key = cacheKey(line, document);
+  const cached = countCache.get(key);
+  if (cached && Date.now() - cached.at < FRESH_MS) { return cached.count; }
+  const count = await resolvePatternMatches(line, vscode.Uri.joinPath(document.uri, '..'), token);
+  if (token?.isCancellationRequested) { return undefined; }
+  if (countCache.size >= MAX_CACHED) { countCache.clear(); }
+  countCache.set(key, { count, at: Date.now() });
   return count;
 }
 
-function makeDecoration(lineRange: vscode.Range, label: string): vscode.DecorationOptions {
-  return { range: lineRange, renderOptions: { after: { contentText: label } } };
+function formatCount(count: number): string {
+  return `${count === MATCH_LIMIT ? `${MATCH_LIMIT}+` : count} file${count === 1 ? '' : 's'}`;
+}
+
+function countLabel(count: number | undefined): string {
+  if (count === undefined) { return '⟵ counting…'; }
+  return count === 0 ? '⟵ no matches' : `⟵ ${formatCount(count)}`;
 }
 
 export async function updateGitignoreDecorations(
   editor: vscode.TextEditor,
-  decoration: vscode.TextEditorDecorationType
+  decoration: vscode.TextEditorDecorationType,
+  token: vscode.CancellationToken
 ): Promise<void> {
-  const document = editor.document;
-  if (document.languageId !== 'ignore') { return; }
+  const { document } = editor;
+  if (document.languageId !== 'ignore' || !vscode.workspace.getWorkspaceFolder(document.uri)) { return; }
 
-  const patternLines: { index: number; text: string; range: vscode.Range }[] = [];
+  const lines: { text: string; range: vscode.Range; count?: number }[] = [];
   for (let i = 0; i < document.lineCount; i++) {
-    const line = document.lineAt(i);
-    const text = line.text.trim();
+    const { text: content, range } = document.lineAt(i);
+    const text = content.trim();
     if (!text || text.startsWith('#')) { continue; }
-    patternLines.push({ index: i, text, range: line.range });
+    // Known counts show at once, even while they are refreshed.
+    lines.push({ text, range, count: countCache.get(cacheKey(text, document))?.count });
   }
 
-  // Build a stable decorations array; mutate labels in-place to avoid full redraws.
-  const decorations = patternLines.map(l => makeDecoration(l.range, '⟵ counting…'));
-  editor.setDecorations(decoration, decorations);
+  const render = () => {
+    if (token.isCancellationRequested) { return; }
+    editor.setDecorations(decoration, lines.map(({ range, count }) => ({
+      range, renderOptions: { after: { contentText: countLabel(count) } }
+    })));
+  };
+  render();
 
-  await Promise.all(patternLines.map(async ({ index, text }, i) => {
-    const count = await countPatternMatches(text);
-    const label = count === 0 ? '⟵ ⚠ no matches' : `⟵ ${count === 1000 ? '1000+' : count} file${count === 1 ? '' : 's'}`;
-    decorations[i] = makeDecoration(patternLines[i].range, label);
-    editor.setDecorations(decoration, decorations);
-  }));
+  const queue = [...lines];
+  const worker = async () => {
+    for (let line = queue.shift(); line && !token.isCancellationRequested; line = queue.shift()) {
+      const count = await countPatternMatches(line.text, document, token);
+      if (count !== undefined && count !== line.count) {
+        line.count = count;
+        render();
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: MAX_SEARCHES }, worker));
 }
 
-export async function createGitignoreHover(document: vscode.TextDocument, position: vscode.Position): Promise<vscode.Hover | null> {
-  const lineText = document.lineAt(position.line).text.trim();
-  if (!lineText || lineText.startsWith('#')) { return null; }
-
-  const description = describeGitignorePattern(lineText);
+export async function createGitignoreHover(document: vscode.TextDocument, position: vscode.Position, token: vscode.CancellationToken): Promise<vscode.Hover | null> {
+  const { text, range } = document.lineAt(position.line);
+  const pattern = text.trim();
+  const description = describeGitignorePattern(pattern);
   if (!description) { return null; }
 
-  const matchCount = await countPatternMatches(lineText);
-  const countText = matchCount === 0
-    ? 'No matching files found.'
-    : `${matchCount === 1000 ? '1000+' : matchCount} file${matchCount === 1 ? '' : 's'} match this pattern.`;
-
-  const contents = new vscode.MarkdownString();
-  contents.appendMarkdown(`**Pattern:** \`${lineText}\``);
-  contents.appendMarkdown(`\n\n${description}`);
-  contents.appendMarkdown(`\n\n**Workspace match count:** ${countText}`);
-  contents.isTrusted = false;
-
-  return new vscode.Hover(contents, document.lineAt(position.line).range);
+  const contents = new vscode.MarkdownString(`**Pattern:** \`${pattern}\`\n\n${description}`);
+  if (vscode.workspace.getWorkspaceFolder(document.uri)) {
+    const count = await countPatternMatches(pattern, document, token);
+    if (count === undefined) { return null; }
+    contents.appendMarkdown(`\n\n**Matches:** ${count === 0 ? 'no files' : formatCount(count)}`);
+  }
+  return new vscode.Hover(contents, range);
 }

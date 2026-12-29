@@ -1,7 +1,7 @@
 {
   "name": "git-ignored",
   "displayName": ".gitignored - Toggle .gitignore'd Files",
-  "description": "Toggle visibility of .gitignore'd files in the Explorer Tab",
+  "description": "Hide or show .gitignore'd files in one click. Check your .gitignore for exposed secrets and dead rules, and preview changes before you save.",
   "version": "1.2.0",
   "publisher": "PRLabs",
   "icon": "resources/logo.png",
@@ -80,7 +80,7 @@
       ]
     },
     "configuration": {
-      "title": "Ignore .gitignore",
+      "title": ".gitignored",
       "properties": {
         "gitignoreToggle.hidden": {
           "type": "boolean",
@@ -106,16 +106,21 @@
     "toggle",
     "exclude",
     "files",
-    "hide"
+    "hide",
+    "git",
+    "env",
+    "secrets",
+    "preview",
+    "health check"
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/juniorraja/gitignored"
+    "url": "https://github.com/PRasync/gitignored"
   },
   "bugs": {
-    "url": "https://github.com/juniorraja/gitignored/issues"
+    "url": "https://github.com/PRasync/gitignored/issues"
   },
-  "homepage": "https://github.com/juniorraja/gitignored#readme",
+  "homepage": "https://github.com/PRasync/gitignored#readme",
   "license": "MIT",
   "scripts": {
     "vscode:prepublish": "npm run compile",

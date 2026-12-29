@@ -33,7 +33,8 @@ async function checkHealth(): Promise<void> {
   for (;;) {
     const finding = await showFindings(folder);
     if (!finding?.actions) { return; }
-    const action = await vscode.window.showQuickPick(finding.actions, { title: finding.label, placeHolder: finding.detail });
+    const title = finding.label.replace(/^\$\(.+?\) /, ''); // titles don't render icons
+    const action = await vscode.window.showQuickPick(finding.actions, { title, placeHolder: finding.detail });
     if (!action) { continue; }
     try {
       if (await action.run() === 'close') { return; }

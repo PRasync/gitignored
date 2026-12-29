@@ -1,18 +1,6 @@
 # Changelog
 
-## Unreleased
-
-### New Features
-- **Health check:** find files that may hold secrets, ignored files Git still tracks, repeated rules, and rules with no effect. Fix most of them from the list
-- **Impact preview:** see which files your unsaved `.gitignore` changes affect, before you save
-- Repeated rules fade in the editor, with a quick fix
-
-### Improvements
-- Match counts no longer restart or flicker on every edit, and run far fewer searches
-- Calmer status bar: no more yellow background while files are hidden
-- Smaller package
-
-## 1.2.0 — 28 December 2026
+## 1.2.0 — 29 December 2026
 
 ### Changed
 - The toggle now uses VS Code's `explorer.excludeGitIgnore` in your user settings. It no longer creates or edits `.vscode/settings.json`, and it applies to all projects
@@ -20,7 +8,15 @@
 - `gitignoreToggle.hidden` is deprecated
 
 ### New Features
+- **Health check:** find files that may hold secrets, ignored files Git still tracks, repeated rules, and rules with no effect. Fix most of them from the list
+- **Impact preview:** see which files your `.gitignore` changes affect, before you save
 - `gitignoreToggle.keepVisible` setting to keep chosen files, like `.env`, visible (#2)
+- Repeated rules fade in the editor, with a quick fix
+
+### Improvements
+- Match counts no longer restart or flicker on every edit, and run far fewer searches
+- Calmer status bar: no more yellow background while files are hidden
+- Smaller package
 
 ### Bug Fixes
 - Match patterns with a middle slash, like `foo/bar`, from the `.gitignore` folder only, as Git does

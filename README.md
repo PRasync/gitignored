@@ -3,6 +3,7 @@
 **Hide ignored files in one click. Know your `.gitignore` works.**
 
 - 👁️ **Toggle:** hide or show ignored files in the Explorer
+- 📌 **Keep visible:** still see useful ignored files, like `.env`
 - 🩺 **Health check:** find exposed secrets and rules that do nothing, then fix them
 - 🔍 **Impact preview:** see which files a rule affects before you save
 - 💬 **Explanations:** hover over any rule to read it in plain English
@@ -13,7 +14,8 @@
 
 1. Install the extension and open a project with a `.gitignore`.
 2. Click the eye icon at the top of the Explorer to hide ignored files. Click again to show them.
-3. Open your `.gitignore` and click **Check health** at the top.
+3. Want to keep `.env` in view? Press **Ctrl+,**, search for **Keep Visible**, and add it.
+4. Open your `.gitignore` and click **Check health** at the top.
 
 ## Guides
 
@@ -29,13 +31,19 @@ Your choice is saved in your user settings, so it applies to all projects. Proje
 
 ### Keep some files visible
 
-Some ignored files, like `.env`, are still useful every day. Add them to your user settings, using `.gitignore` syntax:
+Some ignored files, like `.env`, are still useful every day. To keep them in the Explorer while everything else is hidden:
+
+1. Press **Ctrl+,** (**Cmd+,** on Mac) to open Settings.
+2. Search for **Keep Visible**.
+3. Click **Add Item**, type a name like `.env`, and click **OK**.
+
+![Adding .env to the Keep Visible setting](resources/gitignored-keep-visible.png)
+
+You can use any `.gitignore` pattern, such as `.env.*`. Prefer JSON? Add this to your user `settings.json`:
 
 ```json
 "gitignoreToggle.keepVisible": [".env", ".env.*"]
 ```
-
-They stay in the Explorer while everything else is hidden.
 
 > Needs a recent VS Code version that supports `!` exceptions in `files.exclude`. On older versions, these files stay hidden.
 
